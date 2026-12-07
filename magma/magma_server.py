@@ -14,7 +14,7 @@ Run it
 
 Then start the game with
   BFHeroes.exe +magma 1 +magmaHost 127.0.0.1 +magmaProtocol http +sessionId test ...
-(or point phoenixheroes.net / your magmaHost at this PC in the hosts file).
+(or point your +magmaHost name at this PC in the hosts file).
 
   --port 80              Magma HTTP port (the game's api/* calls always use port 80)
   --demangler-port 3658  stand-in for demangler.ea.com:3658 (0 = off). Add
@@ -845,39 +845,34 @@ class MagmaHandler(BaseHTTPRequestHandler):
     def h_bundles(self):
         self._send(200, self._local_images(self.cat.bundles_xml))
 
-    # ---- local copies of the catalogue's pictures (static/, see static/manifest.json) ----
-    # The bundle catalogue's Hot Deals pictures (gameSmallImage/gameBigImage) point at Phoenix's image server.
-    # static/hotdeals/ holds copies of them (file names as on the image server); with BFH_MAGMA_LOCAL_IMAGES on (the default) the
-    # catalogue replies point those URLs at this server's /static/, using the Host the client asked for.
-    # Pictures that had no copy (gone from Phoenix) keep their remote URL.
+    # ---- the catalogue's pictures (static/hotdeals/, list in static/manifest.json) ----
+    # The bundle catalogue's Hot Deals pictures (gameSmallImage/gameBigImage) are written in catalog/bundles.xml as
+    # {MAGMA_IMAGES}/<file name>; every reply fills in this server's own address, so the client never asks another host.
+    # static/hotdeals/ holds the pictures (4 of the 32 never had a copy: the client shows those slots empty).
     # The Windows client caches each picture under Documents\Battlefield Heroes\HttpCache\HotDeals\ with a file
     # name made from the URL, keeping any ':'; NTFS takes "host:port..." as an alternate data stream and the
-    # picture never shows. So a URL with a port is never used: the rewrite needs Magma reachable on port 80
-    # (Host without a port, or BFH_MAGMA_IMAGE_BASE such as http://192.168.0.10 when port 80 forwards here; set it
-    # only while that forward exists: Magma cannot check it itself, as the box's own requests skip the forward).
+    # picture never shows. So the address never has a port: pictures load only when port 80 of that host reaches
+    # Magma (Magma on port 80, or a forward; BFH_MAGMA_IMAGE_BASE such as http://192.168.0.15 names the host when
+    # the client reaches Magma under another one). BFH_MAGMA_LOCAL_IMAGES=0 stops serving the pictures (the
+    # addresses still point here, so the client shows empty slots and asks no other server).
     static_dir: Path | None = None
-    static_map: list = []  # (remote url bytes, path under static/)
+    IMAGES_TOKEN = b"{MAGMA_IMAGES}"
     def _local_images(self, body: bytes) -> bytes:
-        if os.environ.get("BFH_MAGMA_LOCAL_IMAGES") == "0" or not self.static_map:
+        if self.IMAGES_TOKEN not in body:
             return body
         base = os.environ.get("BFH_MAGMA_IMAGE_BASE", "").rstrip("/")
-        if not base:
-            host = self.headers.get("Host", "")
-            if host.endswith(":80"):
-                host = host[:-3]
-            if not re.fullmatch(r"[A-Za-z0-9.\-]+", host):
-                return body  # no Host, or one with a port (see above): keep Phoenix's URLs
-            base = "http://" + host
         if not re.fullmatch(r"http://[A-Za-z0-9.\-]+", base):
-            return body
-        for url, rel in self.static_map:
-            body = body.replace(url, f"{base}/static/{rel}".encode())
-        return body
+            host = re.sub(r":\d+$", "", self.headers.get("Host", ""))  # drop the port (see above)
+            if not re.fullmatch(r"[A-Za-z0-9.\-]+", host):
+                host = "127.0.0.1"
+            base = "http://" + host
+        return body.replace(self.IMAGES_TOKEN, f"{base}/static/hotdeals".encode())
 
     def h_static(self, rel):
         d = self.static_dir
         f = (d / rel).resolve() if d else None
-        if not f or not f.is_file() or d.resolve() not in f.parents or f.name == "manifest.json":
+        if not f or not f.is_file() or d.resolve() not in f.parents or f.name == "manifest.json" \
+                or os.environ.get("BFH_MAGMA_LOCAL_IMAGES") == "0":
             return self._send(404, b"not found", "text/plain")
         ctype = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif"}.get(
             f.suffix.lower(), "application/octet-stream")
@@ -1187,14 +1182,11 @@ def main(argv=None):
     MagmaHandler.cat = Catalogue(args.catalog_dir)
     MagmaHandler.web_dir = Path(args.web_dir) if args.web_dir else None
     sd = here / "static"
-    if (sd / "manifest.json").exists():
+    if sd.is_dir():
         MagmaHandler.static_dir = sd
-        for e in json.loads((sd / "manifest.json").read_text(encoding="utf-8")).get("files", []):
-            rel = e["file"].split("/", 1)[1] if e.get("file", "").startswith("static/") else ""
-            if e.get("status") == 200 and rel and (sd / rel).is_file():
-                MagmaHandler.static_map.append((e["url"].encode(), rel))
-        print(f"[magma] local images: {len(MagmaHandler.static_map)} in {sd}"
-              + (" (off: BFH_MAGMA_LOCAL_IMAGES=0)" if os.environ.get("BFH_MAGMA_LOCAL_IMAGES") == "0" else ""))
+        n = len([f for f in (sd / "hotdeals").glob("*") if f.is_file()]) if (sd / "hotdeals").is_dir() else 0
+        print(f"[magma] catalogue pictures: {n} in {sd / 'hotdeals'}"
+              + (" (not served: BFH_MAGMA_LOCAL_IMAGES=0)" if os.environ.get("BFH_MAGMA_LOCAL_IMAGES") == "0" else ""))
     MagmaHandler.log_dir = Path(args.log_dir) if args.log_dir else None
     if MagmaHandler.log_dir:
         MagmaHandler.log_dir.mkdir(parents=True, exist_ok=True)

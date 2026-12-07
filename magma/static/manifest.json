@@ -1,8 +1,8 @@
 {
- "source": "Phoenix image server, fetched 2026-12-07 for the bundle catalogue (catalog/*.xml)",
+ "source": "Copies of the bundle catalogue's Hot Deals pictures (catalog/bundles.xml, {MAGMA_IMAGES}/<name>), taken from the original image server on 2026-12-07. Entries with status 404 had no copy there.",
  "files": [
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/0_Key-Bundles-Generic-Hot-Deals_10_en.jpg",
+   "name": "0_Key-Bundles-Generic-Hot-Deals_10_en.jpg",
    "file": "static/hotdeals/0_Key-Bundles-Generic-Hot-Deals_10_en.jpg",
    "status": 200,
    "content_type": "image/jpeg",
@@ -10,7 +10,7 @@
    "sha1": "f1e243015692e66eb735c113d89ab4ff13548850"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/1_devSetSale3Deals_roy_en.jpg",
+   "name": "1_devSetSale3Deals_roy_en.jpg",
    "file": "static/hotdeals/1_devSetSale3Deals_roy_en.jpg",
    "status": 200,
    "content_type": "image/jpeg",
@@ -18,7 +18,7 @@
    "sha1": "e864253e30f9063f6fe80b9ab64a3dd451db04fb"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/5_Inland-Invasion-Sets---with-weaponsHighlight-hot-deals_roy_commando_en.jpg",
+   "name": "5_Inland-Invasion-Sets---with-weaponsHighlight-hot-deals_roy_commando_en.jpg",
    "file": "static/hotdeals/5_Inland-Invasion-Sets---with-weaponsHighlight-hot-deals_roy_commando_en.jpg",
    "status": 200,
    "content_type": "image/jpeg",
@@ -26,7 +26,7 @@
    "sha1": "1788d21bababef55ae49f9ce1c259b495ee1a252"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/BFH---Deal-of-the-Day-Hot-Deals-National_en.jpg",
+   "name": "BFH---Deal-of-the-Day-Hot-Deals-National_en.jpg",
    "file": "static/hotdeals/BFH---Deal-of-the-Day-Hot-Deals-National_en.jpg",
    "status": 200,
    "content_type": "image/jpeg",
@@ -34,7 +34,7 @@
    "sha1": "c14d20af9390bd3701acda57da9f28606d79ace2"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/BFH---Deal-of-the-Day-Hot-Deals-Royal_en.jpg",
+   "name": "BFH---Deal-of-the-Day-Hot-Deals-Royal_en.jpg",
    "file": "static/hotdeals/BFH---Deal-of-the-Day-Hot-Deals-Royal_en.jpg",
    "status": 200,
    "content_type": "image/jpeg",
@@ -42,7 +42,7 @@
    "sha1": "e362c0990d2c7b6df15a5023bef3244803d56651"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsBigCryoPodRoyals.png",
+   "name": "HotDealsBigCryoPodRoyals.png",
    "file": "static/hotdeals/HotDealsBigCryoPodRoyals.png",
    "status": 200,
    "content_type": "image/png",
@@ -50,13 +50,13 @@
    "sha1": "33e2f1343865dddea9b79edcc5c7e7fad2122138"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsBigDireWolfSquire.png",
+   "name": "HotDealsBigDireWolfSquire.png",
    "file": "static/hotdeals/HotDealsBigDireWolfSquire.png",
    "status": 404,
    "error": "HTTP Error 404: Not Found"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsBigIceBreakerPackage.png",
+   "name": "HotDealsBigIceBreakerPackage.png",
    "file": "static/hotdeals/HotDealsBigIceBreakerPackage.png",
    "status": 200,
    "content_type": "image/png",
@@ -64,13 +64,13 @@
    "sha1": "587f879bd1b5423ad3cc74a1f8fca8ebd59c4867"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsBigLionSquire.png",
+   "name": "HotDealsBigLionSquire.png",
    "file": "static/hotdeals/HotDealsBigLionSquire.png",
    "status": 404,
    "error": "HTTP Error 404: Not Found"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsBigMCFerious.png",
+   "name": "HotDealsBigMCFerious.png",
    "file": "static/hotdeals/HotDealsBigMCFerious.png",
    "status": 200,
    "content_type": "image/png",
@@ -78,7 +78,7 @@
    "sha1": "3481ed78d998d9e2594c920c1395e7da99043ed7"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsBigRoadRanger.png",
+   "name": "HotDealsBigRoadRanger.png",
    "file": "static/hotdeals/HotDealsBigRoadRanger.png",
    "status": 200,
    "content_type": "image/png",
@@ -86,7 +86,7 @@
    "sha1": "5230b90ad7505fcaabba511ab00c76f24c6eaedb"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsBigSlopeHunter.png",
+   "name": "HotDealsBigSlopeHunter.png",
    "file": "static/hotdeals/HotDealsBigSlopeHunter.png",
    "status": 200,
    "content_type": "image/png",
@@ -94,7 +94,7 @@
    "sha1": "f4f990ac2f6a1948468fff74b0ce96e030f4167e"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsBigSnowSurfer.png",
+   "name": "HotDealsBigSnowSurfer.png",
    "file": "static/hotdeals/HotDealsBigSnowSurfer.png",
    "status": 200,
    "content_type": "image/png",
@@ -102,7 +102,7 @@
    "sha1": "9670219ce13fa64fdf3a4d97e3caeaa5cc3e381a"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsBigTrackHunter.png",
+   "name": "HotDealsBigTrackHunter.png",
    "file": "static/hotdeals/HotDealsBigTrackHunter.png",
    "status": 200,
    "content_type": "image/png",
@@ -110,7 +110,7 @@
    "sha1": "af08e7307e0778d7770af9cec340ac89b9067bfa"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsBigTrackHunterParts.png",
+   "name": "HotDealsBigTrackHunterParts.png",
    "file": "static/hotdeals/HotDealsBigTrackHunterParts.png",
    "status": 200,
    "content_type": "image/png",
@@ -118,7 +118,7 @@
    "sha1": "454cdd8b689c6fe9ecfe5716248441bd673b90cb"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsSmallBarbarianSet.png",
+   "name": "HotDealsSmallBarbarianSet.png",
    "file": "static/hotdeals/HotDealsSmallBarbarianSet.png",
    "status": 200,
    "content_type": "image/png",
@@ -126,7 +126,7 @@
    "sha1": "c530ddfc9f06e166101d3afed828adb147167ef9"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsSmallCryoPodRoyals.png",
+   "name": "HotDealsSmallCryoPodRoyals.png",
    "file": "static/hotdeals/HotDealsSmallCryoPodRoyals.png",
    "status": 200,
    "content_type": "image/png",
@@ -134,13 +134,13 @@
    "sha1": "7f5cea651449cbca41eb14481d06969acd050896"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsSmallDireWolfSquire.png",
+   "name": "HotDealsSmallDireWolfSquire.png",
    "file": "static/hotdeals/HotDealsSmallDireWolfSquire.png",
    "status": 404,
    "error": "HTTP Error 404: Not Found"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsSmallIceBreakerPackage.png",
+   "name": "HotDealsSmallIceBreakerPackage.png",
    "file": "static/hotdeals/HotDealsSmallIceBreakerPackage.png",
    "status": 200,
    "content_type": "image/png",
@@ -148,13 +148,13 @@
    "sha1": "61841f605f3f3f44a07d7a3771d6178c9aba4414"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsSmallLionSquire.png",
+   "name": "HotDealsSmallLionSquire.png",
    "file": "static/hotdeals/HotDealsSmallLionSquire.png",
    "status": 404,
    "error": "HTTP Error 404: Not Found"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsSmallMCFerious.png",
+   "name": "HotDealsSmallMCFerious.png",
    "file": "static/hotdeals/HotDealsSmallMCFerious.png",
    "status": 200,
    "content_type": "image/png",
@@ -162,7 +162,7 @@
    "sha1": "2a9690a2411f54e45d3b4310b9da290439816068"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsSmallRavager.png",
+   "name": "HotDealsSmallRavager.png",
    "file": "static/hotdeals/HotDealsSmallRavager.png",
    "status": 200,
    "content_type": "image/png",
@@ -170,7 +170,7 @@
    "sha1": "1b8df72ac56bf8b1c847c3e7c2523e4a4bbf3d70"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsSmallRoadRanger.png",
+   "name": "HotDealsSmallRoadRanger.png",
    "file": "static/hotdeals/HotDealsSmallRoadRanger.png",
    "status": 200,
    "content_type": "image/png",
@@ -178,7 +178,7 @@
    "sha1": "f4786e4abe6c545d3fd76080347e62c1623bb548"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsSmallSlopeHunter.png",
+   "name": "HotDealsSmallSlopeHunter.png",
    "file": "static/hotdeals/HotDealsSmallSlopeHunter.png",
    "status": 200,
    "content_type": "image/png",
@@ -186,7 +186,7 @@
    "sha1": "433ca0c7b0270ee22e16e292b0656c91615f3eeb"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsSmallSnowSurfer.png",
+   "name": "HotDealsSmallSnowSurfer.png",
    "file": "static/hotdeals/HotDealsSmallSnowSurfer.png",
    "status": 200,
    "content_type": "image/png",
@@ -194,7 +194,7 @@
    "sha1": "2edb31261c963cf72efd65ea1e71e65b4feafe3e"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsSmallTrackHunter.png",
+   "name": "HotDealsSmallTrackHunter.png",
    "file": "static/hotdeals/HotDealsSmallTrackHunter.png",
    "status": 200,
    "content_type": "image/png",
@@ -202,7 +202,7 @@
    "sha1": "c9705056d58da4a31aa7bf6ab0e92bf780148afc"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/HotDealsSmallTrackHunterParts.png",
+   "name": "HotDealsSmallTrackHunterParts.png",
    "file": "static/hotdeals/HotDealsSmallTrackHunterParts.png",
    "status": 200,
    "content_type": "image/png",
@@ -210,7 +210,7 @@
    "sha1": "44e543bee61205a7fc797f161a06fdfa9eda6ba6"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/NationalAgent.png",
+   "name": "NationalAgent.png",
    "file": "static/hotdeals/NationalAgent.png",
    "status": 200,
    "content_type": "image/png",
@@ -218,7 +218,7 @@
    "sha1": "33e8da3d6c0d79f51be23676c4808fa242d667b9"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/P_madScientists_nat.png",
+   "name": "P_madScientists_nat.png",
    "file": "static/hotdeals/P_madScientists_nat.png",
    "status": 200,
    "content_type": "image/png",
@@ -226,7 +226,7 @@
    "sha1": "d05a45354cfd3161c983987debed265767398c8c"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/P_madScientists_roy.png",
+   "name": "P_madScientists_roy.png",
    "file": "static/hotdeals/P_madScientists_roy.png",
    "status": 200,
    "content_type": "image/png",
@@ -234,7 +234,7 @@
    "sha1": "bdd967e99a11fa762fc2212368ed4bdef31c2a03"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/RoyalAgent.png",
+   "name": "RoyalAgent.png",
    "file": "static/hotdeals/RoyalAgent.png",
    "status": 200,
    "content_type": "image/png",
@@ -242,7 +242,7 @@
    "sha1": "5f6eb49ae7a7147ce233907ecb72bc863edfae60"
   },
   {
-   "url": "https://cdn.phoenixheroes.net/uploads/1/cdn-battlefieldheroes-com-uploads-1-national-tier-2-fehd-small.png",
+   "name": "cdn-battlefieldheroes-com-uploads-1-national-tier-2-fehd-small.png",
    "file": "static/hotdeals/cdn-battlefieldheroes-com-uploads-1-national-tier-2-fehd-small.png",
    "status": 200,
    "content_type": "image/png",

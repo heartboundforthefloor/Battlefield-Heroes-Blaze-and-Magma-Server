@@ -12,10 +12,12 @@ Before the first start
 - blaze/bfh_accounts.json (made from bfh_accounts.example.json on the first start) holds the players.
   To add or remove players: python blaze/manage_players.py (stop the servers first).
 - The TLS certificate Blaze needs is generated on the first start (blaze/certs/). Nothing to do.
-- Game clients need these hosts-file lines pointing at this machine:
+- Game clients need this hosts-file line pointing at this machine (no other hosts lines; Magma is
+  found through +magmaHost):
       <HOST>  gosredirector.ea.com demangler.ea.com
   and start with: BFHeroes.exe +sessionId local1 +magma 1 +magmaHost <HOST> +magmaProtocol http
                   +webBrowser 1 +lang en +soldierName "Example"   (add :<MAGMA_PORT> if not 80)
+  <HOST> is 127.0.0.1 on this PC; from another PC use this machine's IP address in both places.
 
 Windows
 -------
@@ -49,12 +51,20 @@ HOST        address clients use to reach Blaze (default 127.0.0.1)
 MAGMA_PORT  Magma's web port (default 80 on Windows, 8080 on Linux)
 PEER        optional: game server IP:PORT that the demangler hands out
 
+Store pictures
+--------------
+Magma serves the store's Hot Deals pictures itself (magma/static/hotdeals/); the game asks no other
+server for them. Their address is http://<the +magmaHost address>/static/hotdeals/..., always without a
+port, because the game cannot load pictures from an address with a port. So they show only when Magma
+answers on port 80 of that address; on port 8080 the store works but the picture slots stay empty.
+4 of the pictures have no copy and always show empty.
+
 Optional environment variables
 ------------------------------
-BFH_MAGMA_IMAGE_BASE  base URL for the store's Hot Deals pictures, without a port, e.g.
-                      http://192.168.0.10 . Only needed when Magma does not run on port 80 but port 80
-                      on that host forwards to it (the game cannot load pictures from a URL with a port).
-BFH_MAGMA_LOCAL_IMAGES=0  use the original picture URLs instead of the copies in magma/static/.
+BFH_MAGMA_IMAGE_BASE  base address for the store pictures, without a port, e.g. http://192.168.0.10 .
+                      Only needed when Magma does not run on port 80 but port 80 on that host forwards
+                      to it.
+BFH_MAGMA_LOCAL_IMAGES=0  don't serve the store pictures (empty picture slots).
 BFH_MAGMA_URL         where Blaze reaches Magma (default: 127.0.0.1:8080, then :80). Set it if Magma runs
                       on another machine or port, e.g. http://192.168.0.10:8080 .
 
