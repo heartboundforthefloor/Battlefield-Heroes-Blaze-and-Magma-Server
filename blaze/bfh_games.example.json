@@ -1,0 +1,18 @@
+{
+  "_comment": "Copy to bfh_games.json. Each entry is one game that startMatchmaking can hand out. Leave out any field to use the default shown here. ip defaults to the server's --host.",
+  "games": [
+    {
+      "gid": 16,
+      "name": "Local Server",
+      "ip": "127.0.0.1",
+      "port": 18567,
+      "attr_port": 18567,
+      "map": "seaside_skirmish",
+      "password": false,
+      "capacity": 16,
+      "team_capacity": 8,
+      "host_name": "GameServer",
+      "host_id": 1
+    }
+  ]
+}

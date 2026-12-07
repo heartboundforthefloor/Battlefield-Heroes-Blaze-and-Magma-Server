@@ -1,0 +1,20 @@
+{
+  "# copy to server_config.json (or pass --server-config FILE); command-line options override these": "",
+  "# keys are the long option names with '_' for '-'; delete any line to keep the default": "",
+
+  "host": "127.0.0.1",
+  "bind": "0.0.0.0",
+  "redirector_port": 42127,
+  "blaze_port": 10041,
+  "config": "bfh_accounts.json",
+  "games": "bfh_games.json",
+
+  "max_connections": 256,
+  "max_conn_per_ip": 16,
+  "conn_rate_per_ip": 30,
+  "max_packet": 262144,
+  "max_packet_prelogin": 16384,
+  "handshake_timeout": 15,
+  "idle_timeout": 120,
+  "max_failed_logins": 5
+}

@@ -1,0 +1,75 @@
+BFH backend: Blaze (login, stats) and Magma (store, wallets, items)
+=====================================================================
+
+Needs Python 3.8 or newer (tested with 3.12 and 3.14). Nothing to install with pip.
+
+Before the first start
+----------------------
+- HOST: the IP address the game clients use to reach this machine (127.0.0.1 if the game runs on the
+  same PC). Set it at the top of start_windows.bat, or as an environment variable for start_linux.sh.
+- blaze/bfh_games.json (made from bfh_games.example.json on the first start): set "ip" and "port" to
+  your game server's address.
+- blaze/bfh_accounts.json (made from bfh_accounts.example.json on the first start) holds the players.
+  To add or remove players: python blaze/manage_players.py (stop the servers first).
+- The TLS certificate Blaze needs is generated on the first start (blaze/certs/). Nothing to do.
+- Game clients need these hosts-file lines pointing at this machine:
+      <HOST>  gosredirector.ea.com demangler.ea.com
+  and start with: BFHeroes.exe +sessionId local1 +magma 1 +magmaHost <HOST> +magmaProtocol http
+                  +webBrowser 1 +lang en +soldierName "Example"   (add :<MAGMA_PORT> if not 80)
+
+Windows
+-------
+Start: double-click start_windows.bat. Blaze and Magma open in their own windows.
+       Magma uses port 80 by default; if that is refused, run it as administrator or set MAGMA_PORT.
+Stop:  double-click stop_windows.bat (or close the two windows).
+
+Linux
+-----
+Start: ./start_linux.sh   (or e.g.  HOST=192.168.0.10 PEER=192.168.0.10:18567 ./start_linux.sh)
+       Logs go to logs/blaze.log and logs/magma.log. Magma uses port 8080 here (ports below 1024
+       need root); the game client then needs +magmaHost <host>:8080.
+Stop:  ./stop_linux.sh
+
+Starting over
+-------------
+clean_windows.bat / ./clean_linux.sh delete everything the servers created (players, wallets,
+logs, certificate, backups) and put the folder back to the clean package. Stop the servers first;
+it asks before deleting. Your server_config.json files are kept.
+
+Ports (open them in the firewall for other PCs)
+-----------------------------------------------
+42127 TCP  Blaze redirector
+10041 TCP  Blaze
+80 TCP     Magma (8080 with start_linux.sh; MAGMA_PORT changes it)
+3658 TCP   Magma demangler
+
+Settings (variables at the top of start_windows.bat / environment variables for start_linux.sh)
+-----------------------------------------------------------------------------------------------
+HOST        address clients use to reach Blaze (default 127.0.0.1)
+MAGMA_PORT  Magma's web port (default 80 on Windows, 8080 on Linux)
+PEER        optional: game server IP:PORT that the demangler hands out
+
+Optional environment variables
+------------------------------
+BFH_MAGMA_IMAGE_BASE  base URL for the store's Hot Deals pictures, without a port, e.g.
+                      http://192.168.0.10 . Only needed when Magma does not run on port 80 but port 80
+                      on that host forwards to it (the game cannot load pictures from a URL with a port).
+BFH_MAGMA_LOCAL_IMAGES=0  use the original picture URLs instead of the copies in magma/static/.
+BFH_MAGMA_URL         where Blaze reaches Magma (default: 127.0.0.1:8080, then :80). Set it if Magma runs
+                      on another machine or port, e.g. http://192.168.0.10:8080 .
+
+New heroes
+----------
+A hero gets 5000 Valor Points, 5 treasure chest keys and 5 treasure chests the first time it reaches
+Magma. Change it in magma/server_config.json (copy server_config.example.json): "start_valor",
+"start_keys", "start_chests". Heroes that already exist keep what they have.
+
+Who can log in
+--------------
+bfh_accounts.json has "accept_any_token": true, so anyone who can reach the ports logs in to the first
+account and can play any of its soldiers. Only open the ports to people you trust.
+
+Files the servers create while running (keep them, they are the players' data)
+-------------------------------------------------------------------------------
+blaze/bfh_accounts.json, blaze/bfh_games.json, blaze/certs/, blaze/mission_picks/,
+magma/magma_state.json, magma/magma_tokens.json, magma/magma_log/

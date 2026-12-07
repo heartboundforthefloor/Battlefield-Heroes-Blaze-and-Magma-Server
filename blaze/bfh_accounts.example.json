@@ -1,0 +1,46 @@
+{
+  "accept_any_token": true,
+  "accounts": [
+    {
+      "user_id": 22,
+      "email": "",
+      "password_hash": "",
+      "tokens": [],
+      "personas": [
+        {
+          "id": 23,
+          "name": "Example",
+          "country": "US",
+          "lang": "en",
+          "settings": {
+            "appearance": "969;10433",
+            "equipment": "3217;3060;2027;3156;2005;2046;2091;0;0;0",
+            "emotes": "5000;5007;5016;0;0;0;0;0;0"
+          }
+        },
+        {
+          "id": 339,
+          "name": "CoolerExample",
+          "country": "US",
+          "lang": "en",
+          "settings": {
+            "appearance": "10;978;980",
+            "equipment": "3309;3264;2021;3158;2005;2086;0;0;0;2075",
+            "emotes": "5000;5007;5016;0;0;0;0;0;0"
+          }
+        },
+        {
+          "id": 341,
+          "name": "GameServer",
+          "country": "US",
+          "lang": "en",
+          "settings": {
+            "appearance": "10;978;980",
+            "equipment": "3012;3010;3155;0;0;0;0;0;0;2075",
+            "emotes": "5000;5007;5016;0;0;0;0;0;0"
+          }
+        }
+      ]
+    }
+  ]
+}

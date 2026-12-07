@@ -1,0 +1,25 @@
+{
+  "# copy to server_config.json (or pass --server-config FILE); command-line options override these": "",
+  "# keys are the long option names with '_' for '-'; delete any line to keep the default": "",
+
+  "bind": "0.0.0.0",
+  "port": 80,
+  "demangler_port": 3658,
+  "peer": null,
+  "accounts": "../blaze/bfh_accounts.json",
+  "log_dir": "magma_log",
+  "start_valor": 5000,
+  "start_keys": 5,
+  "start_chests": 5,
+
+  "max_connections": 256,
+  "max_conn_per_ip": 16,
+  "conn_rate_per_ip": 120,
+  "max_body": 2097152,
+  "request_timeout": 30,
+  "max_sessions": 2000,
+  "max_tokens": 2000,
+  "max_status_entries": 2000,
+  "max_status_len": 1024,
+  "log_max_files": 5000
+}
