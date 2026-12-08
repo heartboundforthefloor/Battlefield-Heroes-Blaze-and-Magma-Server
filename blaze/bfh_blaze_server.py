@@ -1198,8 +1198,21 @@ class BlazeServer:
         # The game server submits through its own Blaze connection (GameReporter.cpp, pristine exe 0x80d640:
         # submitTrustedEndGameReport / submitTrustedMidGameReport, game types "BFHFullReport" and "BFHWarRoom").
         # Every request is saved to game_reports.jsonl (next to the accounts file) and applied by apply_game_report.
+        # Only the game server's own login may report: its persona is BFH_SERVER_SOLDIER (default GameServer, the
+        # soldier name the game server is started with, +soldierName; a comma list names several servers). Anyone else
+        # could otherwise send a made-up report and give any hero XP, levels and stats. Others get an error and a log line.
+        server_personas = {n.strip().lower() for n in os.environ.get("BFH_SERVER_SOLDIER", "GameServer").split(",")
+                           if n.strip()}
+        self.log(None, f"GameReporting: accepted only from the game server persona(s) {sorted(server_personas)}"
+                       f" (BFH_SERVER_SOLDIER)")
+
         def game_reporting(s, req, cmd=0):
             name = COMMAND_NAMES.get((C_GAMEREPORTING, cmd), f"GameReporting 0x{cmd:X}")
+            if s.persona is None or s.persona.name.lower() not in server_personas:
+                self.log(s, f"{name}: REFUSED from {s.persona.name if s.persona else 'a connection with no persona'}"
+                            f" at {s.peer_ip}: only the game server's login ({', '.join(sorted(server_personas))}) may"
+                            f" report; nothing saved or applied")
+                return Reply(error=0x0B)
             rec = {"t": round(time.time(), 3), "conn": s.conn_id, "command": cmd, "name": name,
                    "persona": s.persona.id if s.persona else None, "tdfs": req}
             with self.trace_lock:

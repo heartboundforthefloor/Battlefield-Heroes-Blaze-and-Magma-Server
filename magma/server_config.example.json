@@ -1,11 +1,9 @@
 {
-  "# copy to server_config.json (or pass --server-config FILE); command-line options override these": "",
-  "# keys are the long option names with '_' for '-'; delete any line to keep the default": "",
-
   "bind": "0.0.0.0",
   "port": 80,
   "demangler_port": 3658,
   "peer": null,
+  "server_ips": "",
   "accounts": "../blaze/bfh_accounts.json",
   "log_dir": "magma_log",
   "start_valor": 5000,

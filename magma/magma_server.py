@@ -34,6 +34,11 @@ Then start the game with
   --start-valor N        Valor Points for a new persona (default 5000)
   --start-keys N         treasure chest keys a new persona starts with (default 5)
   --start-chests N       treasure chests a new persona starts with (default 5)
+  --server-ips IP,IP     extra addresses allowed to call the game-server-only
+                         routes (wallet credit, eorreported, clearUserStats,
+                         entitlement useCount/status, stackEntitlementUseCount),
+                         on top of the --peer IP and loopback. Default: env
+                         BFH_MAGMA_SERVER_IPS. Anyone else gets 403.
 
 Sessions and tokens
 -------------------
@@ -65,6 +70,7 @@ import os
 import random
 import re
 import secrets
+import socket
 import threading
 import time
 import xml.etree.ElementTree as ET
@@ -500,6 +506,7 @@ class MagmaHandler(BaseHTTPRequestHandler):
     web_dir: Path | None
     counter = [0]
     counter_lock = threading.Lock()
+    server_ips: frozenset = frozenset()   # besides loopback; see from_game_server()
 
     def log_message(self, fmt, *args):
         pass
@@ -602,6 +609,10 @@ class MagmaHandler(BaseHTTPRequestHandler):
                 continue
             m = re.fullmatch(rx, path)
             if m:
+                if fn in SERVER_ONLY and not self.from_game_server():
+                    print(f"[magma] REFUSED {self.command} {path} from {self.client_address[0]}: only the game server"
+                          f" may call it (--peer IP, loopback, --server-ips / BFH_MAGMA_SERVER_IPS)", flush=True)
+                    return self._send(403, xml_failure("FORBIDDEN", "game server only"))
                 try:
                     return fn(self, *m.groups())
                 except UnknownPersona as e:
@@ -612,6 +623,13 @@ class MagmaHandler(BaseHTTPRequestHandler):
         self.matched = False
         # Unknown call: answer an empty success so the client carries on, and log it.
         return self._send(200, SUCCESS)
+
+    def from_game_server(self) -> bool:
+        """True for loopback (the game server on this PC; also Blaze) and for the allowed server addresses."""
+        ip = self.client_address[0]
+        if ip.startswith("::ffff:"):
+            ip = ip[7:]
+        return ip.startswith("127.") or ip == "::1" or ip in self.server_ips
 
     # ---- api/* (always plain http on port 80) ----
     def h_browser_enabled(self):
@@ -852,7 +870,7 @@ class MagmaHandler(BaseHTTPRequestHandler):
     # The Windows client caches each picture under Documents\Battlefield Heroes\HttpCache\HotDeals\ with a file
     # name made from the URL, keeping any ':'; NTFS takes "host:port..." as an alternate data stream and the
     # picture never shows. So the address never has a port: pictures load only when port 80 of that host reaches
-    # Magma (Magma on port 80, or a forward; BFH_MAGMA_IMAGE_BASE such as http://192.168.0.15 names the host when
+    # Magma (Magma on port 80, or a forward; BFH_MAGMA_IMAGE_BASE such as http://192.168.0.10 names the host when
     # the client reaches Magma under another one). BFH_MAGMA_LOCAL_IMAGES=0 stops serving the pictures (the
     # addresses still point here, so the client shows empty slots and asks no other server).
     static_dir: Path | None = None
@@ -1057,6 +1075,13 @@ ROUTES = [
     ("POST", r"/([a-z]{2})/game/serverBrowser/join", H.h_join),
 ]
 
+# Routes only the game server calls (pristine exe: backend::Magma vfns 0xa4 wallet credit, 0xa8 entitlement useCount,
+# 0xac entitlement status, 0xb4 stackEntitlementUseCount, 0xb8 eorreported; the War Room reset is the server's too).
+# Open to anyone, they would let a player give himself Valor Points, consumables or chests, or reset another
+# player's War Room stats. Allowed from loopback, the --peer IP and --server-ips (BFH_MAGMA_SERVER_IPS); others get 403.
+SERVER_ONLY = {H.h_wallet_credit, H.h_eorreported, H.h_warroom_clear, H.h_ent_usecount, H.h_ent_status,
+               H.h_stack_chests}
+
 
 # Remember which persona last asked for chest data, so buyTreasureChestKeys
 # (which has no persona in its path) charges the right wallet.
@@ -1150,6 +1175,10 @@ def main(argv=None):
     ap.add_argument("--start-keys", type=int, default=5, help="treasure chest keys a new persona starts with")
     ap.add_argument("--start-chests", type=int, default=5, help="treasure chests a new persona starts with")
     ap.add_argument("--session-user", type=int, default=None, help="user_id every sessionId maps to")
+    ap.add_argument("--server-ips", default=os.environ.get("BFH_MAGMA_SERVER_IPS", ""),
+                    help="comma list of extra game server addresses allowed to call the server-only routes "
+                         "(wallet credit, eorreported, ...), on top of the --peer IP and loopback "
+                         "(default: env BFH_MAGMA_SERVER_IPS)")
     lim = Limits()
     g = ap.add_argument_group("limits (for servers open to strangers)")
     g.add_argument("--max-connections", type=int, default=lim.max_connections)
@@ -1191,6 +1220,19 @@ def main(argv=None):
     if MagmaHandler.log_dir:
         MagmaHandler.log_dir.mkdir(parents=True, exist_ok=True)
     DemanglerHandler.peer = args.peer
+    ips = [x.strip() for x in (",".join(args.server_ips) if isinstance(args.server_ips, list)
+                               else str(args.server_ips or "")).split(",") if x.strip()]
+    if args.peer:
+        ips.insert(0, args.peer.rsplit(":", 1)[0])
+    allowed = set()
+    for ip in ips:
+        try:
+            allowed.add(socket.gethostbyname(ip))   # a name is resolved once, at start-up
+        except OSError:
+            print(f"[magma] server address {ip!r} could not be resolved; ignored", flush=True)
+    MagmaHandler.server_ips = frozenset(allowed)
+    print(f"[magma] game-server-only routes allowed from loopback"
+          + (f" and {', '.join(sorted(allowed))}" if allowed else " only (no --peer / --server-ips)"))
 
     cat = MagmaHandler.cat
     print(f"[magma] catalogue: {len(cat.items)} products, {len(cat.bundles)} bundles"

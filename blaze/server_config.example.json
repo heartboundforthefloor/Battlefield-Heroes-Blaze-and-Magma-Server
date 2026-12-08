@@ -1,7 +1,4 @@
 {
-  "# copy to server_config.json (or pass --server-config FILE); command-line options override these": "",
-  "# keys are the long option names with '_' for '-'; delete any line to keep the default": "",
-
   "host": "127.0.0.1",
   "bind": "0.0.0.0",
   "redirector_port": 42127,

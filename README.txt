@@ -50,6 +50,9 @@ Settings (variables at the top of start_windows.bat / environment variables for 
 HOST        address clients use to reach Blaze (default 127.0.0.1)
 MAGMA_PORT  Magma's web port (default 80 on Windows, 8080 on Linux)
 PEER        optional: game server IP:PORT that the demangler hands out
+SERVER_IPS  optional: game servers on other machines (comma list) allowed to make the server-only
+            Magma calls; see "Game server only" below
+SERVER_SOLDIER  the game server's soldier name (its +soldierName, default GameServer)
 
 Store pictures
 --------------
@@ -58,6 +61,15 @@ server for them. Their address is http://<the +magmaHost address>/static/hotdeal
 port, because the game cannot load pictures from an address with a port. So they show only when Magma
 answers on port 80 of that address; on port 8080 the store works but the picture slots stay empty.
 4 of the pictures have no copy and always show empty.
+
+Config files
+------------
+blaze/server_config.example.json and magma/server_config.example.json list every setting with its
+default. To change one, copy the file to server_config.json in the same folder (or pass
+--server-config FILE) and edit it; delete any line whose default you want to keep. The names are the
+command-line options with '_' for '-', and an option given on the command line overrides the file.
+magma's "server_ips" is the allowlist of extra game server addresses (comma list); see
+"Game server only".
 
 Optional environment variables
 ------------------------------
@@ -73,6 +85,20 @@ New heroes
 A hero gets 5000 Valor Points, 5 treasure chest keys and 5 treasure chests the first time it reaches
 Magma. Change it in magma/server_config.json (copy server_config.example.json): "start_valor",
 "start_keys", "start_chests". Heroes that already exist keep what they have.
+
+Game server only
+----------------
+Some calls pay out, so only the game server may make them:
+- Blaze accepts end-of-round reports (XP, levels, stats, missions) only from the game server's
+  soldier, SERVER_SOLDIER / BFH_SERVER_SOLDIER (default GameServer; a comma list allows several).
+  Anyone else gets an error and a REFUSED line in the log.
+- Magma answers wallet credits, api/game/eorreported, api/warRoom/clearUserStats, entitlement
+  useCount/status and stackEntitlementUseCount only from this machine (127.0.0.1), the PEER address
+  and the allowlist: SERVER_IPS (start scripts), BFH_MAGMA_SERVER_IPS, --server-ips, or "server_ips"
+  in magma/server_config.json. Anyone else gets 403 and a REFUSED line. Magma prints the allowed
+  addresses when it starts. Purchases, refunds and wallet reads stay open to players.
+If your game server runs on another machine and is not the PEER address, list its IP in SERVER_IPS,
+or its Valor Points, end-of-round reports and treasure chests are refused.
 
 Who can log in
 --------------
