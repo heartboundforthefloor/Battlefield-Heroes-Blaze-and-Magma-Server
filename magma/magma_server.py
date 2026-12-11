@@ -42,12 +42,16 @@ Then start the game with
 
 Sessions and tokens
 -------------------
-The launcher normally gets a sessionId (the magma= cookie). Here any sessionId
-is accepted and mapped to the first account (or to the account whose user_id
-is in --session-user). nucleus/authToken issues a 43-character token, the one
+The launcher normally gets a sessionId (the magma= cookie). Each person who
+plays has their own account; a sessionId is mapped to one in magma_state.json
+"sessions" (blaze/manage_players.py add-account --session NAME writes it).
+An unknown sessionId gets no token (403) and is not remembered, so it can never
+land in someone else's account; --unknown-session first (env
+BFH_UNKNOWN_SESSION=first) maps it to the first account instead (old LAN
+behaviour), and --session-user N maps every unknown one to account N. nucleus/authToken issues a 43-character token, the one
 the client then sends to Blaze Authentication.login. Issued tokens are written
-to magma_tokens.json ({token: user_id}) next to the state file so the Blaze
-server can check them.
+to magma_tokens.json ({token: user_id}) next to the state file; with
+accept_any_token on, Blaze logs such a token in to that user_id's account.
 
 What is captured vs designed
 ----------------------------
@@ -83,6 +87,39 @@ from xml.sax.saxutils import escape
 XML_DECL = '<?xml version="1.0" encoding="utf-8"?>'
 CT_XML = "text/xml; charset=utf-8"
 CT_JSON = "application/json; charset=utf-8"
+
+# War Room territories (GET /api/warRoom/getAllTerritories). Phoenix answers {"data":{}} (magma_capture4/5), and
+# with that the end-of-round "war stats" page does not open here (TEST_PLAN G3). The client's parser (pristine
+# _BFHeroes.exe 0x82fc1f, MagmaAssetManager) reads "data" as a list of territory nodes, each with string fields
+# id, name, version, defenderTeam, defenderLevel, attackerProgress, nationalShareOfArmy, royalShareOfArmy (every
+# one through atoi except name); id is split into id // 100 and id % 100. The territory names in the exe are the
+# NATO alphabet (Alpha..Zulu, with Gamma for Golf) plus "Unassigned".
+# BFH_WARROOM_TERRITORIES: unset or 0 = Phoenix's empty reply (stock); 1 = the built-in list below; or a path to
+# a JSON file holding the whole reply. EXPERIMENT: whether a list makes the page open is not confirmed yet.
+WARROOM_NAMES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Gamma", "Hotel", "India", "Juliet",
+                 "Kilo", "Lima", "Mike", "November", "Oscar", "Papa", "Quebec", "Romeo", "Sierra", "Tango",
+                 "Uniform", "Victor", "Whiskey", "Xray", "Yankee", "Zulu"]
+
+
+def warroom_territories_json(setting: str | None = None) -> str:
+    setting = (os.environ.get("BFH_WARROOM_TERRITORIES", "") if setting is None else setting).strip()
+    if setting in ("", "0"):
+        return '{"data":{}}'
+    if setting != "1":
+        try:
+            body = Path(setting).read_text(encoding="utf-8")
+            json.loads(body)
+            return body
+        except (OSError, ValueError) as e:
+            print(f"[magma] BFH_WARROOM_TERRITORIES {setting!r}: {e}; serving the empty list", flush=True)
+            return '{"data":{}}'
+    data = {}
+    for i, name in enumerate(WARROOM_NAMES, 1):
+        tid = 100 + i
+        data[str(tid)] = {"id": str(tid), "name": name, "version": "0", "defenderTeam": str(1 + i % 2),
+                          "defenderLevel": "1", "attackerProgress": "0",
+                          "nationalShareOfArmy": "50", "royalShareOfArmy": "50"}
+    return json.dumps({"data": data}, separators=(",", ":"))
 # 1x1 transparent PNG for banner/loading when no image is supplied.
 BLANK_PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
@@ -333,7 +370,7 @@ class State:
     owns lives in its own JSON file."""
 
     def __init__(self, accounts_path: str | None, state_path: str, start_valor: int, session_user: int | None,
-                 limits: Limits | None = None):
+                 limits: Limits | None = None, unknown_session: str = "refuse"):
         self.limits = limits or Limits()
         self.lock = threading.RLock()
         self.accounts_path = Path(accounts_path) if accounts_path else None
@@ -343,6 +380,7 @@ class State:
         self.start_keys = 5
         self.start_chests = 5
         self.session_user = session_user
+        self.unknown_session = unknown_session  # "refuse" (default) or "first" (old LAN behaviour)
         self.data = {"sessions": {}, "tokens": {}, "personas": {}, "status": {}, "pending_join": {}, "next_ent": 100000}
         if self.path.exists():
             self.data.update(json.loads(self.path.read_text(encoding="utf-8")))
@@ -358,6 +396,20 @@ class State:
 
     def account(self, uid: int) -> dict | None:
         return next((a for a in self.accounts() if int(a["user_id"]) == uid), None)
+
+    def hero_side(self, pid: int) -> str | None:
+        """"N" (National) or "R" (Royal) from the hero's CoreStats "team" stat that Blaze keeps in the accounts file
+        (1 National, 2 Royal; stat names from bfh_stat_groups.json next to it), or None if unknown."""
+        _, persona = self.persona_owner(pid)
+        vals = ((persona or {}).get("stats") or {}).get("CoreStats")
+        if not vals or not self.accounts_path:
+            return None
+        try:
+            groups = json.loads((self.accounts_path.parent / "bfh_stat_groups.json").read_text(encoding="utf-8"))["groups"]
+            names = [st["NAME"] for st in groups["CoreStats"]["stats"]]
+            return {1: "N", 2: "R"}.get(int(float(vals[names.index("team")]))) if len(names) == len(vals) else None
+        except Exception:
+            return None
 
     def persona_owner(self, pid: int) -> tuple[dict | None, dict | None]:
         for a in self.accounts():
@@ -376,11 +428,17 @@ class State:
             tmp.replace(self.tokens_path)
 
     # -- sessions / tokens --
-    def user_for_session(self, session: str | None) -> int:
+    def user_for_session(self, session: str | None) -> int | None:
+        """The account a launcher session id belongs to, or None (unknown id, refused)."""
         with self.lock:
             if session and session in self.data["sessions"]:
                 return self.data["sessions"][session]
-            uid = self.session_user or int(self.accounts()[0]["user_id"])
+            if self.session_user:
+                uid = self.session_user
+            elif self.unknown_session == "first" and self.accounts():
+                uid = int(self.accounts()[0]["user_id"])
+            else:
+                return None
             if session and len(session) <= 128:
                 self.data["sessions"][session] = uid
                 _trim(self.data["sessions"], self.limits.max_sessions)
@@ -486,6 +544,35 @@ def upgrade_slot(item_id: int) -> int:
     return 1
 
 
+def load_chest_prizes(cat, here: Path):
+    """Treasure chest prizes (openTreasureChest): the ids in chest_prizes.json next to this script (built by
+    make_chest_prizes.py from the client's files: permanent items with a chest reveal picture and a name, plus named
+    consumables; "sides" gives a prize's side, N or R, and a chest gives only prizes for the opening hero's side or
+    for both). BFH_CHEST_PRIZES=<file> reads another list; BFH_CHEST_PRIZES=all, or no list, = any catalogue item
+    (the old behaviour: it gave time-limited copies and items with no picture or name). Returns (prizes, sides);
+    prizes None = the whole catalogue."""
+    setting = os.environ.get("BFH_CHEST_PRIZES", "")
+    if setting.lower() == "all":
+        print("[magma] chest prizes: any catalogue item (BFH_CHEST_PRIZES=all)", flush=True)
+        return None, {}
+    f = Path(setting) if setting else here / "chest_prizes.json"
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+        prizes = [cat.items[str(i)] for i in list(d.get("items", [])) + list(d.get("consumables", [])) if str(i) in cat.items]
+    except Exception as e:
+        print(f"[magma] chest prizes: no list ({f}: {e}); any catalogue item", flush=True)
+        return None, {}
+    if not prizes:
+        print(f"[magma] chest prizes: {f} names no catalogue item; any catalogue item", flush=True)
+        return None, {}
+    sides = {str(k): v for k, v in (d.get("sides") or {}).items() if v in ("N", "R")}
+    n = sum(1 for i in prizes if i["tag"].endswith("-LMCT-"))
+    print(f"[magma] chest prizes: {len(prizes) - n} items and {n} consumables from {f}; National pool "
+          f"{sum(1 for i in prizes if sides.get(i['id'], 'N') == 'N')}, Royal pool "
+          f"{sum(1 for i in prizes if sides.get(i['id'], 'R') == 'R')}", flush=True)
+    return prizes, sides
+
+
 EQUIPPED_GROUP = "BFHPC_EquippedWeaponUpgrade"
 UPGRADE_GROUP = "BFHPC_WeaponUpgrade"
 
@@ -504,6 +591,8 @@ class MagmaHandler(BaseHTTPRequestHandler):
     cat: Catalogue
     log_dir: Path
     web_dir: Path | None
+    chest_prizes: list | None = None   # None = any catalogue item; see load_chest_prizes()
+    chest_sides: dict = {}             # prize id -> "N"/"R" (absent = both sides)
     counter = [0]
     counter_lock = threading.Lock()
     server_ips: frozenset = frozenset()   # besides loopback; see from_game_server()
@@ -578,7 +667,7 @@ class MagmaHandler(BaseHTTPRequestHandler):
         m = re.search(r"(?:^|;\s*)magma=([^;]+)", self.headers.get("Cookie", ""))
         return m.group(1) if m else None
 
-    def _uid(self) -> int:
+    def _uid(self) -> int | None:
         return self.state.user_for_session(self._session())
 
     # ---- dispatch ----
@@ -672,14 +761,20 @@ class MagmaHandler(BaseHTTPRequestHandler):
                         '"ownedTerritories":"0","territoryBonus":"0"}}', CT_JSON)
 
     def h_warroom_territories(self):
-        self._send(200, '{"data":{}}', CT_JSON)
+        self._send(200, warroom_territories_json(), CT_JSON)
 
     def h_warroom_clear(self, rest=""):
         self._send(200, SUCCESS)  # GUESS
 
     # ---- nucleus/* ----
     def h_auth_token(self):
-        tok = self.state.issue_token(self._uid())
+        uid = self._uid()
+        if uid is None:
+            print(f"[magma] authToken refused: session id {self._session()!r} is not mapped to an account "
+                  "(manage_players.py add-account --session NAME)", flush=True)
+            self._send(403, xml_failure("UnknownSession", "sessionId"))
+            return
+        tok = self.state.issue_token(uid)
         self._send(200, XML_DECL + f"<success><token>{tok}</token></success>")
 
     def h_check(self, kind, ident):
@@ -870,7 +965,7 @@ class MagmaHandler(BaseHTTPRequestHandler):
     # The Windows client caches each picture under Documents\Battlefield Heroes\HttpCache\HotDeals\ with a file
     # name made from the URL, keeping any ':'; NTFS takes "host:port..." as an alternate data stream and the
     # picture never shows. So the address never has a port: pictures load only when port 80 of that host reaches
-    # Magma (Magma on port 80, or a forward; BFH_MAGMA_IMAGE_BASE such as http://192.168.0.10 names the host when
+    # Magma (Magma on port 80, or a forward; BFH_MAGMA_IMAGE_BASE such as http://192.168.1.50 names the host when
     # the client reaches Magma under another one). BFH_MAGMA_LOCAL_IMAGES=0 stops serving the pictures (the
     # addresses still point here, so the client shows empty slots and asks no other server).
     static_dir: Path | None = None
@@ -910,12 +1005,18 @@ class MagmaHandler(BaseHTTPRequestHandler):
             if info.get("contents") and info.get("random"):
                 # Random bundle: grant one of its contents and reply with it (captured layout).
                 won = random.choice(info["contents"])
-                self.state.grant(pid_i, won["tag"], won["group"], use_count(won), termination=self._term(won))
+                self.state.grant(pid_i, won["tag"], won["group"], self._count(won), termination=self._term(won))
                 return self._send(200, self.cat.product_reply(won["id"]))
             for item in info.get("contents") or [info]:
-                self.state.grant(pid_i, item["tag"], item["group"], use_count(item), termination=self._term(item))
+                self.state.grant(pid_i, item["tag"], item["group"], self._count(item), termination=self._term(item))
             self.state.save()
         self._send(200, SUCCESS)
+
+    def _count(self, info: dict) -> int:
+        """useCount for a newly granted item: its own catalogue count, else (bundle contents carry none) that of the
+        same product id in products.xml. Bandages (2005-LMCT-, count 5) won from a supplies box came with 0 and
+        could not be used as a widget (human test 2026-12-10)."""
+        return use_count(info) or use_count(self.cat.items.get(str(info.get("id")), {}))
 
     def _term(self, info: dict) -> str:
         """terminationDate for a newly granted item: its own catalogue duration, else (bundle contents carry
@@ -946,16 +1047,34 @@ class MagmaHandler(BaseHTTPRequestHandler):
             p["keys"] -= 1
             p["chests"] -= 1
             owned = {e["entitlementTag"] for e in p["entitlements"]}
-            pool = [i for i in self.cat.items.values() if i["tag"] not in owned] or list(self.cat.items.values())
+            prizes = self.chest_prizes if self.chest_prizes is not None else list(self.cat.items.values())
+            side = self.state.hero_side(pid_i) if self.chest_prizes is not None else None
+            if side:  # only the hero's side's prizes and those for both sides; side unknown = the whole list
+                prizes = [i for i in prizes if self.chest_sides.get(i["id"], side) == side] or prizes
+            # a consumable can be won again (its count is added); a permanent item the hero owns cannot
+            pool = [i for i in prizes if i["tag"] not in owned or i["tag"].endswith("-LMCT-")] or prizes
             won = random.choice(pool)
-            self.state.grant(pid_i, won["tag"], won["group"], use_count(won), termination=self._term(won))
-        self._send(200, self.cat.product_reply(won["id"], use_count="0", no_price=True))
+            have = next((e for e in p["entitlements"] if e["entitlementTag"] == won["tag"]), None) \
+                if won["tag"].endswith("-LMCT-") else None
+            if have is not None:
+                have["useCount"] = int(have.get("useCount") or 0) + self._count(won)
+                self.state.save()
+            else:
+                self.state.grant(pid_i, won["tag"], won["group"], self._count(won), termination=self._term(won))
+            print(f"[magma] chest: persona {pid_i} ({ {'N': 'National', 'R': 'Royal'}.get(side, 'side unknown') }) "
+                  f"won {won['id']} {won['tag']}"
+                  + (f" (+{self._count(won)} uses)" if won["tag"].endswith("-LMCT-") else ""), flush=True)
+        # the captured reply (a permanent item) says useCount 0; a consumable gets its new total, or the client shows
+        # 0 uses until the next login (human test 2026-12-10: Festive Egg and Health Tonic showed 0)
+        count = next((int(e.get("useCount") or 0) for e in p["entitlements"] if e["entitlementTag"] == won["tag"]), 0) \
+            if won["tag"].endswith("-LMCT-") else 0
+        self._send(200, self.cat.product_reply(won["id"], use_count=str(count), no_price=True))
 
     def _active_persona(self) -> int:
         # buyTreasureChestKeys carries no persona id; use the last persona that asked
         # for chest data in this session, else the account's first persona.
         uid = self._uid()
-        acct = self.state.account(uid) or {"personas": [{"id": 0}]}
+        acct = (self.state.account(uid) if uid is not None else None) or {"personas": [{"id": 0}]}
         return int(self.state.data.get("last_chest_persona", {}).get(str(uid), acct["personas"][0]["id"]))
 
     # ---- relationships/* ----
@@ -1019,8 +1138,10 @@ r.send('gameId='+id+'&token={escape(version)}');}}
         game_id = (form.get("gameId") or [""])[0]
         with self.state.lock:
             # The Blaze server can read this to place the player in the chosen game.
-            self.state.data["pending_join"][str(self._uid())] = {"gameId": game_id, "time": time.time()}
-            self.state.save()
+            uid = self._uid()
+            if uid is not None:
+                self.state.data["pending_join"][str(uid)] = {"gameId": game_id, "time": time.time()}
+                self.state.save()
         self._send(200, '{"result":"ok"}', CT_JSON)
 
     def h_store_buy(self, lang):
@@ -1174,7 +1295,11 @@ def main(argv=None):
     ap.add_argument("--start-valor", type=int, default=5000)
     ap.add_argument("--start-keys", type=int, default=5, help="treasure chest keys a new persona starts with")
     ap.add_argument("--start-chests", type=int, default=5, help="treasure chests a new persona starts with")
-    ap.add_argument("--session-user", type=int, default=None, help="user_id every sessionId maps to")
+    ap.add_argument("--session-user", type=int, default=None, help="user_id every unknown sessionId maps to")
+    ap.add_argument("--unknown-session", choices=("refuse", "first"),
+                    default=os.environ.get("BFH_UNKNOWN_SESSION", "refuse"),
+                    help="a sessionId not in magma_state.json: refuse (no token, default) or map it to the first "
+                         "account (old LAN behaviour); env BFH_UNKNOWN_SESSION"),
     ap.add_argument("--server-ips", default=os.environ.get("BFH_MAGMA_SERVER_IPS", ""),
                     help="comma list of extra game server addresses allowed to call the server-only routes "
                          "(wallet credit, eorreported, ...), on top of the --peer IP and loopback "
@@ -1205,10 +1330,12 @@ def main(argv=None):
 
     MagmaHandler.limits = limits
     MagmaHandler.timeout = DemanglerHandler.timeout = limits.request_timeout
-    MagmaHandler.state = State(args.accounts, args.state, args.start_valor, args.session_user, limits)
+    MagmaHandler.state = State(args.accounts, args.state, args.start_valor, args.session_user, limits,
+                               unknown_session=args.unknown_session)
     MagmaHandler.state.start_keys = args.start_keys
     MagmaHandler.state.start_chests = args.start_chests
     MagmaHandler.cat = Catalogue(args.catalog_dir)
+    MagmaHandler.chest_prizes, MagmaHandler.chest_sides = load_chest_prizes(MagmaHandler.cat, here)
     MagmaHandler.web_dir = Path(args.web_dir) if args.web_dir else None
     sd = here / "static"
     if sd.is_dir():

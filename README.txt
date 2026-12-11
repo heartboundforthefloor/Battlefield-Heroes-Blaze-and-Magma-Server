@@ -9,8 +9,14 @@ Before the first start
   same PC). Set it at the top of start_windows.bat, or as an environment variable for start_linux.sh.
 - blaze/bfh_games.json (made from bfh_games.example.json on the first start): set "ip" and "port" to
   your game server's address.
-- blaze/bfh_accounts.json (made from bfh_accounts.example.json on the first start) holds the players.
-  To add or remove players: python blaze/manage_players.py (stop the servers first).
+- blaze/bfh_accounts.json (made from bfh_accounts.example.json on the first start) holds the accounts and
+  their heroes. Each person who plays gets their own account; manage it with blaze/manage_players.py
+  (stop the servers first):
+      python blaze/manage_players.py add-account --session NAME     new account, logs in with +sessionId NAME
+      python blaze/manage_players.py add HERO --account ID --team 1|2 --kit 0|1|2   level-1 hero in it
+      python blaze/manage_players.py add-session NAME --account ID  another session id for an account
+      python blaze/manage_players.py list
+  For the example account, map your session id once: python blaze/manage_players.py add-session local1 --account 22
 - The TLS certificate Blaze needs is generated on the first start (blaze/certs/). Nothing to do.
 - Game clients need this hosts-file line pointing at this machine (no other hosts lines; Magma is
   found through +magmaHost):
@@ -102,8 +108,13 @@ or its Valor Points, end-of-round reports and treasure chests are refused.
 
 Who can log in
 --------------
-bfh_accounts.json has "accept_any_token": true, so anyone who can reach the ports logs in to the first
-account and can play any of its soldiers. Only open the ports to people you trust.
+Magma gives a login token only to a +sessionId mapped to an account (magma/magma_state.json "sessions",
+written by manage_players.py add-account/add-session); an unknown session id is refused, so it can never
+land in someone else's account. Blaze ("accept_any_token": true) logs in a token Magma issued to that
+account and refuses any other. There is no password login yet: anyone who knows a mapped session id can
+play that account's heroes, so treat session ids like passwords and only open the ports to people you trust.
+For a quick single-player test, set BFH_UNKNOWN_SESSION=first for both servers: every unknown session id
+then logs in to the first account (the old behaviour).
 
 Files the servers create while running (keep them, they are the players' data)
 -------------------------------------------------------------------------------

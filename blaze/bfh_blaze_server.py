@@ -336,6 +336,13 @@ class AccountStore:
         self.lock = threading.Lock()
         self.accept_any_token = True
         self.accounts: List[Account] = []
+        # Magma's issued tokens ({token: user_id}, written by magma_server.py next to its state file). With
+        # accept_any_token on, a token Magma issued logs in to the account Magma issued it for (Magma maps each
+        # +sessionId to an account) instead of the first account. Env BFH_MAGMA_TOKENS overrides the path.
+        self.magma_tokens_path = Path(os.environ.get("BFH_MAGMA_TOKENS") or
+                                      Path(__file__).resolve().parent.parent / "magma" / "magma_tokens.json")
+        self._magma_tokens: Dict[str, int] = {}
+        self._magma_tokens_mtime: Optional[float] = None
         self.next_id = 1000
         if self.path and self.path.exists():
             data = json.loads(self.path.read_text(encoding="utf-8"))
@@ -402,8 +409,32 @@ class AccountStore:
                     # through to accept_any_token and land in the first account.
                     return a if passwords.verify_password(password or "", a.password_hash) else None
         if self.accept_any_token and accounts:
-            return accounts[0]
+            # Only with accept_any_token on: a token Magma issued logs in to the account Magma issued it for (each
+            # person has their own account, mapped from their +sessionId). Any other token is refused: it must not
+            # land in someone else's account. BFH_UNKNOWN_SESSION=first brings back the old LAN fallback (the first
+            # account), matching Magma's option of the same name.
+            uid = self.magma_token_user(token)
+            for a in accounts:
+                if uid is not None and a.user_id == uid:
+                    return a
+            if os.environ.get("BFH_UNKNOWN_SESSION") == "first":
+                return accounts[0]
+            print(f"[blaze] login refused: token not issued by Magma for a known account", flush=True)
         return None
+
+    def magma_token_user(self, token: str) -> Optional[int]:
+        """The user id Magma issued this token for, or None (unknown token, or no readable magma_tokens.json)."""
+        if not token:
+            return None
+        try:
+            mtime = self.magma_tokens_path.stat().st_mtime
+            if mtime != self._magma_tokens_mtime:
+                data = json.loads(self.magma_tokens_path.read_text(encoding="utf-8"))
+                self._magma_tokens = {str(k): int(v) for k, v in data.items()} if isinstance(data, dict) else {}
+                self._magma_tokens_mtime = mtime
+        except (OSError, ValueError, TypeError):
+            return None
+        return self._magma_tokens.get(token)
 
 
 # --------------------------------------------------------------------------
@@ -429,11 +460,22 @@ class Session:
     game_id: int = 0   # the game this session is in (0 = none)
     failed_logins: int = 0
     close_after_reply: bool = False
+    visible: Optional[List[Persona]] = None  # the account's personas this connection is shown (set at login)
 
 
 # --------------------------------------------------------------------------
 # Response builders (shared with the test so the schemas live in one place)
 # --------------------------------------------------------------------------
+
+def shown(s: "Session") -> List[Persona]:
+    """The personas a connection is shown: the account's, less the game server's own (see BlazeServer.is_server_conn)."""
+    return s.visible if s.visible is not None else s.account.personas
+
+
+def server_persona_names() -> set:
+    """BFH_SERVER_SOLDIER (default GameServer; comma list), lower case: the game server's own persona(s)."""
+    return {n.strip().lower() for n in os.environ.get("BFH_SERVER_SOLDIER", "GameServer").split(",") if n.strip()}
+
 
 def persona_struct(p: Persona) -> List[dict]:
     # Persona layout from the captured login / listPersonas / loginPersona responses.
@@ -515,14 +557,16 @@ class Game:
     def __getitem__(self, k):
         return self.cfg[k]
 
-    def add_player(self, pid: int) -> Tuple[int, int]:
+    def add_player(self, pid: int, team: Optional[int] = None) -> Tuple[int, int]:
+        """team: the hero's own side (1 National, 2 Royal), which the game also plays the hero on; anything else
+        (unknown) falls back to the smaller team."""
         if pid not in self.players:
             used = set(self.players.values())
             slot = next(i for i in range(1, 1000) if i not in used)
             t1 = sum(1 for t in self.teams.values() if t == 1)
             t2 = sum(1 for t in self.teams.values() if t == 2)
             self.players[pid] = slot
-            self.teams[pid] = 1 if t1 <= t2 else 2
+            self.teams[pid] = team if team in (1, 2) else (1 if t1 <= t2 else 2)
         return self.players[pid], self.teams[pid]
 
     def remove_player(self, pid: int):
@@ -594,7 +638,7 @@ class Responses:
             I("ANON", 0),
             I("NTOS", 0),
             S("PCTK", ""),
-            LIST_STRUCT("PLST", [persona_struct(p) for p in a.personas]),
+            LIST_STRUCT("PLST", [persona_struct(p) for p in shown(s)]),
             S("SKEY", s.session_key),
             I("SPAM", 1),
             I("UID", a.user_id),
@@ -602,7 +646,7 @@ class Responses:
         ]
 
     def list_personas(self, s: Session) -> List[dict]:
-        return [LIST_STRUCT("PINF", [persona_struct(p) for p in s.account.personas])]
+        return [LIST_STRUCT("PINF", [persona_struct(p) for p in shown(s)])]
 
     def login_persona(self, s: Session) -> List[dict]:
         a, p = s.account, s.persona
@@ -615,8 +659,8 @@ class Responses:
             S("KEY", s.session_key),
             I("LLOG", 0),
             S("MAIL", a.email),
-            MAP("PDTL", "integer", "struct", list(range(len(a.personas))),
-                [persona_struct(x) for x in a.personas]),
+            MAP("PDTL", "integer", "struct", list(range(len(shown(s)))),
+                [persona_struct(x) for x in shown(s)]),
             I("UID", a.user_id),
         ]
 
@@ -810,7 +854,18 @@ class BlazeServer:
         self.games: Dict[int, Game] = {g.gid: g for g in load_games(games_path, host)}
         # GameReporting requests (raw, decoded) are appended here, next to the accounts file
         self.reports_path = (accounts.path.parent if accounts.path else HERE) / "game_reports.jsonl"
+        # The game server's persona (BFH_SERVER_SOLDIER) sits in a player account (the LAN setup has one account), so
+        # players saw "GameServer" in their hero list and could pick it. It is shown to, and may log in from, only the
+        # game server's own addresses: loopback, this server's --host, and BFH_BLAZE_SERVER_IPS (comma list) for
+        # game servers on other machines.
+        self.server_personas = server_persona_names()
+        self.server_ips = {"127.0.0.1", "::1", host} | {x.strip() for x in
+                                                       os.environ.get("BFH_BLAZE_SERVER_IPS", "").split(",") if x.strip()}
         self._register()
+
+    def is_server_conn(self, s: Session) -> bool:
+        ip = s.peer_ip[7:] if s.peer_ip.startswith("::ffff:") else s.peer_ip
+        return ip in self.server_ips
 
     def pick_game(self, avoid: List[int]) -> Optional[Game]:
         """First game with room, preferring ones the client didn't ask to avoid."""
@@ -828,6 +883,20 @@ class BlazeServer:
                 with self.games_lock:
                     g.remove_player(s.persona.id)
         s.game_id = 0
+
+    def hero_team(self, p: Optional[Persona]) -> Optional[int]:
+        """The hero's side from its CoreStats "team" stat (1 National, 2 Royal), or None if unknown."""
+        g = self.stat_groups.get("CoreStats")
+        if p is None or not g:
+            return None
+        names = [st["NAME"] for st in g["stats"]]
+        if "team" not in names:
+            return None
+        try:
+            team = int(float(self.stat_values(p, "CoreStats", g)[names.index("team")]))
+        except (TypeError, ValueError):
+            return None
+        return team if team in (1, 2) else None
 
     def stat_values(self, p: Optional[Persona], name: str, g: dict) -> List[str]:
         """A persona's values for one stat group: saved values, else the captured
@@ -902,6 +971,7 @@ class BlazeServer:
                     s.close_after_reply = True
                 return Reply(error=0x0B)  # treated by the client as a failed login
             s.account = acct
+            s.visible = None if self.is_server_conn(s) else                 [p for p in acct.personas if p.name.lower() not in self.server_personas]
             s.session_key = secrets.token_hex(16)
             self.log(s, f"login OK -> account {acct.user_id} with personas {[p.name for p in acct.personas]}")
             return Reply(r.login(s))
@@ -920,6 +990,11 @@ class BlazeServer:
             persona = next((p for p in s.account.personas if p.name.lower() == name.lower()), None)
             if persona is None:
                 self.log(s, f"loginPersona: unknown persona {name!r}")
+                return Reply(error=0x0B)
+            if persona.name.lower() in self.server_personas and not self.is_server_conn(s):
+                self.log(s, f"loginPersona: REFUSED {persona.name} from {s.peer_ip}: the game server's own persona "
+                            f"(BFH_SERVER_SOLDIER) logs in only from {', '.join(sorted(self.server_ips))}"
+                            f" (BFH_BLAZE_SERVER_IPS)")
                 return Reply(error=0x0B)
             s.persona = persona
             self.log(s, f"persona {persona.name} (id {persona.id}) logged in")
@@ -1025,7 +1100,7 @@ class BlazeServer:
                 return Reply(error=ERR_MATCHMAKING_NO_GAME)
             self.leave_game(s)
             with self.games_lock:
-                slot, team = g.add_player(s.persona.id)
+                slot, team = g.add_player(s.persona.id, self.hero_team(s.persona))
             s.game_id = g.gid
             self.log(s, f"matchmaking: {s.persona.name} -> game {g.gid} '{g['name']}' at "
                         f"{g['ip']}:{g['port']} (slot {slot}, team {team})")
@@ -1199,10 +1274,9 @@ class BlazeServer:
         # submitTrustedEndGameReport / submitTrustedMidGameReport, game types "BFHFullReport" and "BFHWarRoom").
         # Every request is saved to game_reports.jsonl (next to the accounts file) and applied by apply_game_report.
         # Only the game server's own login may report: its persona is BFH_SERVER_SOLDIER (default GameServer, the
-        # soldier name the game server is started with, +soldierName; a comma list names several servers). Anyone else
+        # same variable dedi_crash.py passes as +soldierName; a comma list names several servers). Anyone else
         # could otherwise send a made-up report and give any hero XP, levels and stats. Others get an error and a log line.
-        server_personas = {n.strip().lower() for n in os.environ.get("BFH_SERVER_SOLDIER", "GameServer").split(",")
-                           if n.strip()}
+        server_personas = self.server_personas
         self.log(None, f"GameReporting: accepted only from the game server persona(s) {sorted(server_personas)}"
                        f" (BFH_SERVER_SOLDIER)")
 
@@ -1250,7 +1324,7 @@ class BlazeServer:
     @classmethod
     def level_up(cls, level: int, xp: int) -> Tuple[int, int, int]:
         """(level, xp in level) after adding XP -> (new level, xp left in it, Hero Points earned).
-        One Hero Point for every even level reached: level L has L // 2 in total (Phoenix captures: a level 6 hero owned 3 _DH ranks with 0 left, a level 5 hero 2 with 0 left)."""
+        One Hero Point for every even level reached: level L has L // 2 in total (Phoenix captures: a level-6 hero owned 3 _DH ranks with 0 left, a level-5 hero 2 with 0 left)."""
         hp = 0
         level = max(1, level)
         while level < cls.MAX_LEVEL and xp >= cls.LEVEL_LENGTH[level + 1]:
@@ -1327,9 +1401,9 @@ class BlazeServer:
                      the round is not in warmup (+0x4f8); box run 2026-12-06 saw gate 0 for every addScore.
                      elo + ELO, prestigePoints + PPT, kit/team = KIT/TEAM
           GeneralStats.Light: REPORT_TO_GENERAL fields added up, win/los from VIC.
-        Players with no time played (TP 0, e.g. the warmup's report) are skipped. Then the level is worked out
-        from xp with LEVEL_LENGTH (BFH_LEVELUP=0: off) and Hero Points for each even level reached are credited
-        to Magma's _DH wallet (BFH_LEVELUP_HEROPOINTS=0: off). Returns the persona ids changed."""
+        Players with no time played (TP 0, e.g. the warmup's report) are skipped, unless the entry counts a game
+        (GMS >= 1) and earned XP, score or PPT. Then the level is worked out from xp with LEVEL_LENGTH (BFH_LEVELUP=0: off) and Hero Points for
+        each even level reached are credited to Magma's _DH wallet (BFH_LEVELUP_HEROPOINTS=0: off). Returns the persona ids changed."""
         def field(nodes, label):
             return next((n for n in nodes or [] if n.get("label", "").strip() == label), None)
 
@@ -1352,7 +1426,7 @@ class BlazeServer:
         for pid, pnodes in zip(plyr["value1"], plyr["value2"]):
             p = self.accounts.persona_by_id(int(pid))
             tp = ival(pnodes, "TP")
-            if p is None or tp <= 0:
+            if p is None:
                 continue
             report_xp = report_ppt = 0
             for n in pnodes:
@@ -1360,6 +1434,12 @@ class BlazeServer:
                     report_xp += ival(n["value"], "XP")
                     report_ppt += ival(n["value"], "PPT")
             sc = ival(pnodes, "SC")
+            # TP 0 is skipped (the warmup's report, which has TP 0 and GMS 0 and can still carry XP: test 2026-12-08
+            # saw XP 100 there from the test XP setting), except a played round's entry (GMS >= 1) that earned
+            # something: the game sometimes gives TP 0 to a player who did play (box run 20261208, the round after
+            # a level-up: TP 0, GMS 1, XP 200). Replaying the 776 saved entries, only that one changes.
+            if tp <= 0 and (ival(pnodes, "GMS") <= 0 or (report_xp <= 0 and sc <= 0 and report_ppt <= 0)):
+                continue
             # the round's XP: the report's own XP when it has any (that already includes boosters), else the
             # score stand-in times the hero's XP Booster (scoringCommon.addScore: XP = score points * xpMod, and
             # giveXP multiplies by the booster)
@@ -1826,7 +1906,7 @@ def main(argv=None):
     if accounts.accept_any_token and (args.blaze_bind or args.bind) not in ("127.0.0.1", "localhost", "::1"):
         print("[blaze] WARNING: accept_any_token is on, so anyone who can reach this server logs in to the first "
               "account and can play any of its soldiers. Only expose it to people you trust "
-              "(see README.txt).", flush=True)
+              "(see 'Who can log in' in README.txt).", flush=True)
     threads = [
         threading.Thread(target=serve, args=(server, args.redirector_bind or args.bind, args.redirector_port,
                                              "redirector", identity), daemon=True),
